@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Balance Contable Interactivo</title>
+
+<style>
+body {
+    font-family: Arial; 
+    text-align: center; 
+    color: yellow;
+    background: green;
+}
+
+h1 { margin-bottom: 5px; }
+
+#info {
+    margin: 10px; 
+    font-size: 20px;
+}
+
+.container {
+    display: flex;
+    justify-content: center;
+    gap: 60px;
+    margin-top: 20px;
+}
+
+.zone {
+    width: 450px;  
+    min-height: 400px;
+    border: 3px dashed #999;
+    border-radius: 10px;
+    padding: 10px;
+    background: aqua;
+    color: black;
+}
+
+.card {
+    padding: 12px;
+    margin: 6px;
+    color: white;
+    border-radius: 10px;
+    cursor: grab;
+    font-weight: bold;
+    font-size: 22px;
+    text-align: left; /* ALINEACIÓN */
+    width: 350px;
+}
+
+#cards {
+    margin-top: 20px;
+
+    display: flex;
+    flex-wrap: wrap;      /* Permite varias filas */
+    justify-content: center;
+    gap: 10px;
+
+    width: 95%;
+    margin-left: auto;
+    margin-right: auto;
+
+    padding: 10px;
+    border: 2px solid #999;
+    border-radius: 10px;
+    background: #f8f8f8;
+}
+  
+.total {
+    margin-top: 10px;
+    font-size: 20px;
+    font-weight: bold;
+}
+
+#popup {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    
+    padding: 40px 80px;
+    font-size: 40px; /* DOBLE TAMAÑO */
+    font-weight: bold;
+    
+    border-radius: 15px;
+    display: none;
+    color: white;
+    text-align: center;
+    z-index: 999;
+
+    box-shadow: 0 0 20px rgba(0,0,0,0.5);
+    white-space: pre-line;
+}
+
+#overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.6);
+    display: none;
+    z-index: 998;
+}  
+  
+footer {
+    margin-top: 40px;
+    border-top: 1px solid #aaa;
+    padding-top: 5px;
+    font-size: 12px;
+}
+
+#popupInicio{
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%) scale(0);
+
+    background:#1565C0;
+    color:white;
+
+    padding:40px 80px;
+    border-radius:20px;
+
+    font-size:55px;
+    font-weight:bold;
+
+    text-align:center;
+
+    z-index:3000;
+
+    display:none;
+
+    animation:zoomParpadeo 0.5s infinite alternate;
+}
+
+@keyframes zoomParpadeo{
+
+    from{
+        transform:translate(-50%,-50%) scale(0.8);
+        opacity:.6;
+    }
+
+    to{
+        transform:translate(-50%,-50%) scale(1.2);
+        opacity:1;
+    }
+
+}
+
+
+  
+</style>
+</head>
+
+<body>
+
+<h1><strong>BALANCE &nbsp GENERAL</strong></h1>
+
+<div>
+
+<select id="rango" onchange="mostrarInicio()" 
+        style="border-radius:12px; font-size:28px; text-align:center; ">
+    <option value="100-999">$100 - $999</option>
+    <option value="1000-9999">$1.000 - $9.999</option>
+    <option value="10000-99999">$10.000 - $99.999</option>
+    <option value="100000-999999">$100.000 - $999.999</option>
+    <option value="1000000-9999999">$1.000.000 - $9.999.999</option>
+    <option value="10000000-99999999">$10.000.000 - $99.999.999</option>
+</select>
+
+</div>
+
+<div id="info"> 
+⏰ <span id="timer">65</span> | ✔ <span id="ok">0</span> | ❌ <span id="bad">0</span>
+</div>
+
+<div id="popup"></div>
+
+<div id="popupInicio">
+    🤩<br>
+    INICIAR JUEGO
+</div>  
+
+<div id="overlay"></div>
+  
+<div class="container">
+    <div>
+        <div class="zone" id="activos" ondrop="drop(event)" ondragover="allowDrop(event)">
+            <h2>ACTIVOS</h2>
+        </div>
+        <div class="total">Total Activos $<span id="totalActivos">0</span></div>
+    </div>
+
+    <div>
+        <div class="zone" id="pasivos" ondrop="drop(event)" ondragover="allowDrop(event)">
+            <h2>PASIVOS</h2>
+        </div>
+        <div class="total">Total Pasivos $<span id="totalPasivos">0</span></div>
+    </div>
+</div>
+
+<h3>ARRASTRAR CUENTAS</h3>
+
+<div id="cards" class="zoneOrigen"></div>  
+
+<footer>
+Derechos Autor &nbsp&nbsp | &nbsp&nbsp prof. JOSÉ VEGA (2026) &nbsp&nbsp |&nbsp&nbsp  módulo UTILIZACIÓN INFORMACIÓN CONTABLE
+</footer>
+
+  
+<script>
+
+const activosLista = ["1 Caja", "2 Banco", "3 Bienes Raíces", "4 Vehículos", "5 Mercaderías", "6 Documentos por cobrar"];
+let pasivosListaBase = ["1 Proveedores", "2 Documentos por pagar", "4 Arriendos", "3 Ingresos por servicios"];
+
+let valores = {};
+let correctas = 0;
+let incorrectas = 0;
+let tiempo = 65;
+let juegoActivo = true;
+let intervalo;
+let timeoutPopup = null;  
+
+let cuentaSeleccionada = null;
+  
+  
+// formato miles
+function formato(num){
+    return num.toLocaleString("es-CL");
+}
+
+// obtener rango
+function valorRandom() {
+    let rango = document.getElementById("rango").value.split("-");
+    let min = parseInt(rango[0]);
+    let max = parseInt(rango[1]);
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+// mezclar
+function mezclar(array) {
+    return array.sort(() => Math.random() - 0.5);
+}
+
+  
+function mostrarInicio(){
+
+    let p = document.getElementById("popupInicio");
+
+    p.style.display="block";
+
+    setTimeout(()=>{
+
+        p.style.display="none";
+
+        iniciarJuegoReal();
+
+    },2000);
+
+}
+
+
+// iniciar juego  
+function iniciarJuegoReal(){  
+
+    document.getElementById("cards").innerHTML = "";
+    document.getElementById("activos").innerHTML = "<h2>ACTIVOS</h2>";
+    document.getElementById("pasivos").innerHTML = "<h2>PASIVOS</h2>";
+
+/* ----- HABILITAR CLICK DE CUENTAS ??? ---------- */  
+    document.getElementById("activos").addEventListener("click", moverCuenta);
+    document.getElementById("pasivos").addEventListener("click", moverCuenta);
+/* ----- HABILITAR CLICK DE CUENTAS ??? ---------- */  
+  
+    valores = {};
+    correctas = 0;
+    incorrectas = 0;
+    tiempo = 65;
+    juegoActivo = true;
+
+    document.getElementById("ok").textContent = 0;
+    document.getElementById("bad").textContent = 0;
+
+    activosLista.forEach(a => valores[a] = valorRandom());
+    let pasivosLista = [...pasivosListaBase];
+    pasivosLista.forEach(p => valores[p] = valorRandom());
+
+    let totalActivos = activosLista.reduce((s,a)=>s+valores[a],0);
+  
+    let y = valores["1 Proveedores"];
+    let x = valores["1 Proveedores"] + valores["4 Arriendos"] - valores["3 Ingresos por servicios"];
+    valores["1 Proveedores"] = x;
+  
+    let base = y + valores["2 Documentos por pagar"];
+    valores["5 Capital"] = totalActivos - base; 
+
+    pasivosLista.push("5 Capital");
+
+    let todas = mezclar([...activosLista, ...pasivosLista]);
+
+    const cont = document.getElementById("cards");
+
+    todas.forEach(nombre => {
+        let div = document.createElement("div");
+        div.className = "card";
+        div.draggable = true;
+        div.id = nombre;
+        
+        div.dataset.origen = "cards";   // ← AGREGAR AQUÍ 
+      
+        let nombreMostrar = (nombre==="4 Arriendos") ? "(4 Arriendos)" : nombre;
+      
+        if(nombre==="4 Arriendos"){
+            div.textContent = `(4 Arriendos: $${formato(valores[nombre])})`;
+        }else{
+            div.textContent = `${nombreMostrar}: $${formato(valores[nombre])}`;
+        }      
+      
+        div.style.background = `hsl(${Math.random()*360},70%,50%)`;
+
+        div.addEventListener("dragstart", drag);
+        div.addEventListener("click", seleccionarCuenta);
+        cont.appendChild(div);
+      
+    }); 
+
+    clearInterval(intervalo);
+    intervalo = setInterval(() => {
+        tiempo--;
+        document.getElementById("timer").textContent = tiempo;
+ 
+        if (tiempo <= 0) {
+            clearInterval(intervalo);
+            juegoActivo = false;
+            mostrarPopupFinal("⛔ Tiempo terminado","black");
+        }
+    },1000);
+}
+
+// drag drop
+function allowDrop(ev){ ev.preventDefault(); }
+function drag(ev){ ev.dataTransfer.setData("text", ev.target.id); }
+
+function drop(ev){
+    ev.preventDefault();
+    if (!juegoActivo) return;
+
+    const id = ev.dataTransfer.getData("text");
+    const el = document.getElementById(id);
+
+      if(ev.target.classList.contains("zone")){
+      
+          ev.target.appendChild(el);
+      
+          const correcto = verificar(id, ev.target.id);
+      
+          if(!correcto){
+      
+              setTimeout(()=>{
+                  document.getElementById("cards").appendChild(el);
+                  calcularTotales();
+              },400);
+      
+
+
+      }else{
+
+          calcularTotales();
+      
+          if(ev.target.id==="activos"){
+              verificarOrdenActivos(el);
+          }
+          
+          if(ev.target.id==="pasivos"){
+              verificarOrdenPasivos(el);
+          }
+
+            
+        }
+  }  
+
+  verificarFinJuego();
+}
+
+  
+// 🟢 POPUP TEMPORAL (se oculta solo)
+function mostrarPopupTemporal(texto, color, duracion = 800){
+    let p = document.getElementById("popup");
+    let o = document.getElementById("overlay");
+
+    // cancelar anterior
+    if(timeoutPopup) clearTimeout(timeoutPopup);
+
+    p.textContent = texto;
+    p.style.background = color;
+
+    o.style.display = "block";
+    p.style.display = "block";
+
+    timeoutPopup = setTimeout(()=>{
+        p.style.display = "none";
+        o.style.display = "none";
+    }, duracion);
+}
+
+  
+// 🔴 POPUP FINAL (queda fijo hasta tecla)
+function mostrarPopupFinal(texto, color){
+    let p = document.getElementById("popup");
+    let o = document.getElementById("overlay");
+
+    // 🔥 CLAVE: cancelar timeout anterior
+    if(timeoutPopup) clearTimeout(timeoutPopup);
+
+    p.textContent = texto;
+    p.style.background = color;
+
+    o.style.display = "block";
+    p.style.display = "block"; 
+
+    document.addEventListener("keydown", cerrarPopupFinal);
+}  
+
+  
+// cerrar popup final con tecla
+function cerrarPopupFinal(){
+    let p = document.getElementById("popup");
+    let o = document.getElementById("overlay");
+
+    p.style.display = "none";
+    o.style.display = "none";
+
+    document.removeEventListener("keydown", cerrarPopupFinal);
+}
+  
+  
+// verificar  
+function verificar(nombre, zona){
+
+    let esActivo = activosLista.includes(nombre);
+
+    let correcto =
+        (esActivo && zona==="activos") ||
+        (!esActivo && zona==="pasivos");
+
+    if(correcto){
+
+        correctas++;
+        mostrarPopupTemporal("✔ Correcto","green",500);
+
+    }else{
+
+        incorrectas++;
+        mostrarPopupTemporal("❌ Incorrecto","red",500);
+
+    }
+
+    document.getElementById("ok").textContent = correctas;
+    document.getElementById("bad").textContent = incorrectas;
+
+    return correcto;
+
+}
+
+function verificarOrdenActivos(ultimaPieza){
+
+    const tarjetas = [...document.querySelectorAll("#activos .card")];
+
+    for(let i=1;i<tarjetas.length;i++){
+
+        const anterior = parseInt(tarjetas[i-1].id);
+        const actual   = parseInt(tarjetas[i].id);
+
+        if(actual < anterior){
+
+            // Devuelve la pieza recién colocada
+            document.getElementById("cards").appendChild(ultimaPieza);
+
+            mostrarPopupTemporal(
+                "⚠ Debes colocar las cuentas en orden ascendente",
+                "orange",
+                1000
+            );
+
+            calcularTotales();
+
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
+function verificarOrdenPasivos(ultimaPieza){
+
+    const tarjetas = [...document.querySelectorAll("#pasivos .card")];
+
+    for(let i=1;i<tarjetas.length;i++){
+
+        const anterior = parseInt(tarjetas[i-1].id);
+        const actual   = parseInt(tarjetas[i].id);
+
+        if(actual < anterior){
+
+            // Devuelve la pieza a la zona de origen
+            document.getElementById("cards").appendChild(ultimaPieza);
+
+            mostrarPopupTemporal(
+                "⚠ Debes colocar las cuentas de Pasivo en orden ascendente",
+                "orange",
+                1000
+            );
+
+            calcularTotales();
+
+            return false;
+        }
+    }
+
+    return true;
+}  
+
+  
+// totales
+function calcularTotales(){
+    let a=0, p=0;
+
+    document.querySelectorAll("#activos .card").forEach(el=>a+=valores[el.id]);
+
+    document.querySelectorAll("#pasivos .card").forEach(el=>{
+        if(el.id!=="4 Arriendos") p+=valores[el.id];
+    });
+    
+    p = p - valores["4 Arriendos"];
+
+    document.getElementById("totalActivos").textContent=formato(a);
+    document.getElementById("totalPasivos").textContent=formato(p);
+}
+
+  
+function verificarFinJuego(){
+    let totalTarjetas = document.querySelectorAll(".card").length;
+    let ubicadas = document.querySelectorAll("#activos .card, #pasivos .card").length;
+
+    if(ubicadas === totalTarjetas){
+        juegoActivo = false;
+        clearInterval(intervalo);
+
+        let totalA = 0;
+        let totalP = 0;
+
+        document.querySelectorAll("#activos .card").forEach(el=>{
+            totalA += valores[el.id];
+        });
+
+        document.querySelectorAll("#pasivos .card").forEach(el=>{
+            if(el.id !== "4 Arriendos"){
+                totalP += valores[el.id];
+            } 
+            else {
+                totalP -= valores[el.id];
+            }
+        }); 
+
+        if(totalA === totalP){
+            mostrarPopupFinal("✅ Balance Cuadrado","green");
+         }else{
+            mostrarPopupFinal("❌ Balance Descuadrado","red");
+          }
+    }
+  
+}
+
+  
+function seleccionarCuenta(e){
+
+    // Quitar selección anterior
+    document.querySelectorAll(".card").forEach(c=>{
+        c.style.outline = "";
+        c.style.transform = "";
+    });
+
+    cuentaSeleccionada = e.currentTarget;
+
+    cuentaSeleccionada.style.outline = "4px solid yellow";
+    cuentaSeleccionada.style.transform = "scale(1.05)";
+}  
+
+  
+function moverCuenta(e){
+
+    if(!cuentaSeleccionada) return;
+
+    e.currentTarget.appendChild(cuentaSeleccionada);
+
+    const correcto = verificar(
+        cuentaSeleccionada.id,
+        e.currentTarget.id
+    );
+
+    if(!correcto){
+    
+        mostrarPopupTemporal(
+            "❌ Incorrecto\n\n Haz clic nuevamente para cambiarla de columna",
+            "red",
+            1000
+        );
+    
+        calcularTotales();
+        if(e.currentTarget.id==="activos"){
+            verificarOrdenActivos(cuentaSeleccionada);}
+
+        if(e.currentTarget.id==="pasivos"){
+          verificarOrdenPasivos(cuentaSeleccionada);
+          }
+
+    }else{
+    
+        calcularTotales();
+
+        if(e.currentTarget.id==="activos"){
+          verificarOrdenActivos(cuentaSeleccionada);
+          }
+      
+      if(e.currentTarget.id==="pasivos"){
+          verificarOrdenPasivos(cuentaSeleccionada);
+          }
+    }
+  
+    verificarFinJuego();
+}
+
+  
+</script>
+
+</body>
+</html>
